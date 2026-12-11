@@ -15,6 +15,7 @@ python scaffold.py
 - [x] **3.** s_cells
 - [x] **4.** c_cells
 - [x] **5.** run_network
+- [x] **6.** column_candidates
 
 ---
 

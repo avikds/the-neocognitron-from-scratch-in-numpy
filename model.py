@@ -401,3 +401,104 @@ def run_network(x, net):
 
     return layers
 
+# Step 6 - column_candidates
+def column_candidates(u_s, column):
+    """Find the winning S-cell candidates from every S-column.
+
+    An S-column is a local spatial neighbourhood containing cells
+    from all S-planes. The cell with the largest output is selected
+    as a candidate if its output is strictly positive.
+
+    Neighbourhoods are clipped at the spatial boundaries. When
+    multiple cells share the maximum output, the first cell in
+    (plane, row, column) order is selected.
+
+    Parameters
+    ----------
+    u_s : ndarray, shape (K, H, W)
+        Output of the S-layer, containing K cell-planes.
+    column : int
+        Odd-sized spatial neighbourhood over which competition
+        takes place.
+
+    Returns
+    -------
+    list of tuple
+        Sorted list of distinct winning cell coordinates,
+        represented as (k, i, j) Python integer tuples.
+    """
+    u_s = np.asarray(u_s)
+
+    # Validate the S-layer output.
+    if u_s.ndim != 3:
+        raise ValueError("u_s must have shape (K, H, W).")
+
+    # Validate the neighbourhood size.
+    if (
+        isinstance(column, (bool, np.bool_))
+        or not isinstance(column, (int, np.integer))
+        or column < 1
+        or column % 2 == 0
+    ):
+        raise ValueError("column must be a positive odd integer.")
+
+    K, H, W = u_s.shape
+
+    if K == 0:
+        raise ValueError("u_s must contain at least one S-plane.")
+
+    # Half-width of the S-column neighbourhood.
+    h = column // 2
+
+    # Store distinct winning S-cell coordinates.
+    candidates = set()
+
+    # Examine an S-column centred at every spatial position.
+    for i in range(H):
+        for j in range(W):
+
+            # Clip the neighbourhood to the spatial boundaries.
+            i_start = max(0, i - h)
+            i_end = min(H, i + h + 1)
+
+            j_start = max(0, j - h)
+            j_end = min(W, j + h + 1)
+
+            # Extract the local block across all S-planes.
+            block = u_s[
+                :,
+                i_start:i_end,
+                j_start:j_end
+            ]
+
+            # Find the maximum-output cell.
+            # np.argmax returns the first occurrence in
+            # flattened (plane, row, column) order.
+            flat_index = int(np.argmax(block))
+
+            # Recover the winning cell's local coordinates.
+            k, local_i, local_j = np.unravel_index(
+                flat_index,
+                block.shape
+            )
+
+            # Obtain the winning output value.
+            max_output = block[k, local_i, local_j]
+
+            # Keep only candidates with strictly positive output.
+            if max_output > 0:
+                # Convert local coordinates into absolute
+                # coordinates within the original S-layer.
+                candidate = (
+                    int(k),
+                    int(i_start + local_i),
+                    int(j_start + local_j)
+                )
+
+                # A cell may win multiple overlapping columns.
+                # A set ensures that each candidate is stored once.
+                candidates.add(candidate)
+
+    # Return distinct candidates in sorted order.
+    return sorted(candidates)
+
