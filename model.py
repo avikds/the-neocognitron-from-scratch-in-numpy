@@ -324,3 +324,80 @@ def c_cells(u_s, d, alpha, stride=1):
 
     return out
 
+# Step 5 - run_network
+def run_network(x, net):
+    """Present an input image to the network and run every module.
+
+    Each module consists of an S-layer followed by a C-layer.
+    The output of each C-layer becomes the input to the next module.
+
+    Parameters
+    ----------
+    x : ndarray, shape (16, 16)
+        Input image presented to the network.
+    net : list of dict
+        Network modules created by new_network(). Each module contains:
+        - 'a': Excitatory S-layer synaptic weights.
+        - 'b': Inhibitory S-layer synaptic weights.
+        - 'c': Fixed V-cell synaptic weights.
+        - 'r': S-layer selectivity parameter.
+        - 'd': Fixed C-layer synaptic weights.
+        - 'alpha': C-layer saturation parameter.
+        - 'stride': C-layer spatial stride.
+
+    Returns
+    -------
+    list of dict
+        One dictionary per module containing:
+        - 'input': Input received by the module.
+        - 's': Output of the S-layer.
+        - 'c': Output of the C-layer.
+    """
+    # Convert the input image into a NumPy array.
+    x = np.asarray(x)
+
+    # Validate the input image dimensions.
+    if x.shape != (16, 16):
+        raise ValueError("x must have shape (16, 16).")
+
+    # Add a cell-plane dimension to the input image.
+    # The initial input layer contains exactly one plane.
+    current_input = x[np.newaxis, :, :]
+
+    # Store the intermediate outputs of every network module.
+    layers = []
+
+    # Run each S-layer and C-layer module sequentially.
+    for module in net:
+
+        # Compute the S-layer output using excitatory and
+        # inhibitory synaptic weights and the selectivity parameter.
+        s_output = s_cells(
+            current_input,
+            module["a"],
+            module["b"],
+            module["c"],
+            module["r"]
+        )
+
+        # Compute the C-layer output using spatial blurring,
+        # lateral inhibition, and saturation.
+        c_output = c_cells(
+            s_output,
+            module["d"],
+            module["alpha"],
+            stride=module["stride"]
+        )
+
+        # Store the input and both layer outputs for this module.
+        layers.append({
+            "input": current_input,
+            "s": s_output,
+            "c": c_output
+        })
+
+        # Feed the current C-layer output into the next module.
+        current_input = c_output
+
+    return layers
+

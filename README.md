@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** v_cell
 - [x] **3.** s_cells
 - [x] **4.** c_cells
+- [x] **5.** run_network
 
 ---
 
