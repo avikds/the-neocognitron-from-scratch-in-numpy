@@ -152,3 +152,75 @@ def v_cell(u, c):
     # Take the square root to obtain the RMS response.
     return np.sqrt(weighted_squares[0])
 
+# Step 3 - s_cells
+def s_cells(u, a, b, c, r):
+    """Compute the output of an S-layer.
+
+    Each S-cell combines excitatory input with shunting inhibition
+    from a V-cell. The selectivity parameter r controls the response
+    to the incoming pattern.
+
+    Parameters
+    ----------
+    u : ndarray, shape (K_prev, H, W)
+        Output of the preceding layer.
+    a : ndarray, shape (K, K_prev, s, s)
+        Modifiable excitatory synaptic weights, shared across all
+        cells belonging to the same S-plane.
+    b : ndarray, shape (K,)
+        Modifiable inhibitory synaptic weights, one per S-plane.
+    c : ndarray, shape (s, s)
+        Fixed spatial synaptic weights used by the V-cells.
+    r : float
+        Positive selectivity parameter.
+
+    Returns
+    -------
+    ndarray, shape (K, H, W)
+        Output responses of the S-layer.
+    """
+    # Validate the selectivity parameter.
+    if isinstance(r, (bool, np.bool_)) or not np.isscalar(r):
+        raise ValueError("r must be a positive scalar.")
+
+    try:
+        r = float(r)
+    except (TypeError, ValueError):
+        raise ValueError("r must be a positive scalar.")
+
+    if not np.isfinite(r) or r <= 0:
+        raise ValueError("r must be a positive finite number.")
+
+    # Convert inputs to NumPy arrays.
+    u = np.asarray(u)
+    a = np.asarray(a)
+    b = np.asarray(b)
+
+    # Calculate the excitatory input for every S-cell.
+    e = plane_sums(u, a)
+
+    # Calculate the inhibitory response from the V-cells.
+    v = v_cell(u, c)
+
+    # Validate the inhibitory weights.
+    if b.shape != (e.shape[0],):
+        raise ValueError(
+            "b must contain exactly one inhibitory weight per S-plane."
+        )
+
+    # Calculate the selectivity-dependent inhibition coefficient.
+    inhibition_factor = 2.0 * r / (1.0 + r)
+
+    # Calculate the inhibitory denominator for every S-cell.
+    denominator = (
+        1.0
+        + inhibition_factor * b[:, None, None] * v[None, :, :]
+    )
+
+    # Calculate the normalized S-cell response.
+    response = (1.0 + e) / denominator - 1.0
+
+    # Apply the rectifier function phi(x) = max(x, 0),
+    # followed by multiplication with the selectivity parameter.
+    return r * np.maximum(response, 0.0)
+
