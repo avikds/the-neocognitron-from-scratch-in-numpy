@@ -502,3 +502,52 @@ def column_candidates(u_s, column):
     # Return distinct candidates in sorted order.
     return sorted(candidates)
 
+# Step 7 - representatives
+def representatives(u_s, column):
+    """Select at most one representative S-cell from each S-plane.
+
+    First, identify candidate cells using column_candidates().
+    Then, select the candidate with the largest output in each plane.
+
+    If multiple candidates within a plane have the same maximum
+    output, the first candidate in sorted order is selected.
+
+    Parameters
+    ----------
+    u_s : ndarray, shape (K, H, W)
+        Output of the S-layer.
+    column : int
+        Odd-sized spatial neighbourhood used for S-column competition.
+
+    Returns
+    -------
+    list of tuple
+        One representative (k, i, j) per plane containing candidates,
+        sorted by S-plane index k.
+    """
+    # Find all distinct winning candidates from the S-layer.
+    candidates = column_candidates(u_s, column)
+
+    # Store the best representative for each S-plane.
+    best_by_plane = {}
+
+    # Process candidates in sorted order.
+    for k, i, j in candidates:
+
+        # Get the output value of the current candidate.
+        value = u_s[k, i, j]
+
+        # Select the candidate if this plane has no representative yet
+        # or if the candidate has a strictly larger output.
+        #
+        # Using a strict comparison (>) preserves the first candidate
+        # in sorted order when multiple candidates have equal outputs.
+        if k not in best_by_plane or value > best_by_plane[k][0]:
+            best_by_plane[k] = (value, (k, i, j))
+
+    # Return one representative per plane, sorted by plane index.
+    return [
+        best_by_plane[k][1]
+        for k in sorted(best_by_plane)
+    ]
+
