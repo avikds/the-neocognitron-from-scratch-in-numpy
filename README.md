@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** representatives
 - [x] **8.** reinforce
 - [x] **9.** self_organise
+- [x] **10.** recognise
 
 ---
 

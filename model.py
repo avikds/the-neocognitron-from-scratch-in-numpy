@@ -760,3 +760,76 @@ def self_organise(net, patterns, rounds, rng, max_shift=3):
     # Return the trained network.
     return net
 
+# Step 10 - recognise
+def recognise(net, images):
+    """Identify the most active C-cell for each input image.
+
+    Each image is passed through the complete network. The output of
+    the final C-layer is flattened, and the index of its most active
+    C-cell is returned.
+
+    If every C-cell in the final layer is silent (output equals zero),
+    the prediction for that image is -1.
+
+    Parameters
+    ----------
+    net : list of dict
+        Trained Neocognitron network.
+    images : list or ndarray
+        Collection of input images, each having shape (16, 16).
+        A single (16, 16) image is also accepted.
+
+    Returns
+    -------
+    ndarray, dtype=int
+        One integer prediction per image. Each prediction is the
+        index of the most active final C-cell, or -1 if the
+        final layer is completely silent.
+    """
+    # Convert the input images into a NumPy array.
+    images = np.asarray(images)
+
+    # Handle an empty collection of images.
+    if images.size == 0:
+        return np.empty(0, dtype=int)
+
+    # Allow a single image to be provided without a batch dimension.
+    if images.ndim == 2:
+        images = images[np.newaxis, :, :]
+
+    # Validate the input image dimensions.
+    if images.ndim != 3 or images.shape[1:] != (16, 16):
+        raise ValueError(
+            "images must contain input images of shape (16, 16)."
+        )
+
+    # Store the recognition result for each image.
+    answers = []
+
+    # Process every input image independently.
+    for image in images:
+
+        # Run the image through the complete network.
+        layers = run_network(image, net)
+
+        if not layers:
+            raise ValueError("The network must contain at least one module.")
+
+        # Retrieve the output of the final C-layer.
+        last_layer = layers[-1]["c"]
+
+        # Flatten the final layer to obtain one value per C-cell.
+        responses = last_layer.ravel()
+
+        # Return -1 if every C-cell is completely silent.
+        if np.all(responses == 0):
+            answers.append(-1)
+
+        else:
+            # Select the index of the most active C-cell.
+            # np.argmax returns the first index in case of a tie.
+            answers.append(int(np.argmax(responses)))
+
+    # Return all predictions as a NumPy integer array.
+    return np.asarray(answers, dtype=int)
+
