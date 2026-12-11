@@ -105,3 +105,50 @@ def plane_sums(u, a, stride=1):
 
     return out
 
+# Step 2 - v_cell
+def v_cell(u, c):
+    """Compute the RMS inhibitory response of the V-cells.
+
+    Each V-cell combines squared inputs from all preceding cell-planes
+    using the same spatial synaptic weights.
+
+    Parameters
+    ----------
+    u : ndarray, shape (K_prev, H, W)
+        Output of the preceding layer.
+    c : ndarray, shape (s, s)
+        Fixed spatial synaptic weights, where s is an odd integer.
+        The same weights are applied to every input cell-plane.
+
+    Returns
+    -------
+    ndarray, shape (H, W)
+        Root-mean-square inhibitory response at every spatial position.
+    """
+    u = np.asarray(u)
+    c = np.asarray(c)
+
+    # Validate the input dimensions.
+    if u.ndim != 3:
+        raise ValueError("u must have shape (K_prev, H, W).")
+
+    if c.ndim != 2:
+        raise ValueError("c must be a two-dimensional spatial kernel.")
+
+    # Broadcast the spatial weights across all input cell-planes.
+    # A single output cell-plane is used for the V-cell responses.
+    synapses = np.broadcast_to(
+        c[None, None, :, :],
+        (1, u.shape[0], c.shape[0], c.shape[1])
+    )
+
+    # Calculate the weighted sum of squared inputs.
+    # plane_sums handles spatial boundaries using zero-padding.
+    weighted_squares = plane_sums(
+        np.square(u),
+        synapses
+    )
+
+    # Take the square root to obtain the RMS response.
+    return np.sqrt(weighted_squares[0])
+

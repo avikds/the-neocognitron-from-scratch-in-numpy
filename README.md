@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** plane_sums
+- [x] **2.** v_cell
 
 ---
 
