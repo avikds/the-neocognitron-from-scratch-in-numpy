@@ -224,3 +224,103 @@ def s_cells(u, a, b, c, r):
     # followed by multiplication with the selectivity parameter.
     return r * np.maximum(response, 0.0)
 
+# Step 4 - c_cells
+def c_cells(u_s, d, alpha, stride=1):
+    """Compute the output of a C-layer.
+
+    Each C-plane receives input only from its corresponding S-plane.
+    Spatial blurring is performed using shared fixed synaptic weights,
+    followed by lateral inhibition and saturation.
+
+    Parameters
+    ----------
+    u_s : ndarray, shape (K, H, W)
+        Output of the preceding S-layer.
+    d : ndarray, shape (s, s)
+        Fixed excitatory spatial weights, where s is an odd integer.
+        The same weights are used for every S-plane.
+    alpha : float
+        Positive saturation parameter.
+    stride : int, default=1
+        Distance between consecutive C-cell positions.
+
+    Returns
+    -------
+    ndarray, shape (K, ceil(H / stride), ceil(W / stride))
+        Saturated responses of the C-layer.
+    """
+    u_s = np.asarray(u_s)
+    d = np.asarray(d)
+
+    # Validate the input dimensions.
+    if u_s.ndim != 3:
+        raise ValueError("u_s must have shape (K, H, W).")
+
+    if d.ndim != 2:
+        raise ValueError("d must be a two-dimensional spatial kernel.")
+
+    # Ensure that the spatial kernel is an odd-sized square.
+    if (
+        d.shape[0] != d.shape[1]
+        or d.shape[0] == 0
+        or d.shape[0] % 2 == 0
+    ):
+        raise ValueError("d must be an odd-sized square kernel.")
+
+    # Validate the saturation parameter.
+    if isinstance(alpha, (bool, np.bool_)) or not np.isscalar(alpha):
+        raise ValueError("alpha must be a positive scalar.")
+
+    try:
+        alpha = float(alpha)
+    except (TypeError, ValueError):
+        raise ValueError("alpha must be a positive scalar.")
+
+    if not np.isfinite(alpha) or alpha <= 0:
+        raise ValueError("alpha must be a positive finite number.")
+
+    # Validate the stride.
+    if (
+        isinstance(stride, (bool, np.bool_))
+        or not isinstance(stride, (int, np.integer))
+        or stride < 1
+    ):
+        raise ValueError("stride must be a positive integer.")
+
+    K = u_s.shape[0]
+
+    if K == 0:
+        raise ValueError("u_s must contain at least one S-plane.")
+
+    # Construct diagonal synaptic weights so that each C-plane
+    # receives input exclusively from its corresponding S-plane.
+    synapses = np.zeros(
+        (K, K, d.shape[0], d.shape[1]),
+        dtype=np.result_type(u_s.dtype, d.dtype)
+    )
+
+    # Apply the same spatial kernel to every corresponding plane.
+    plane_indices = np.arange(K)
+    synapses[plane_indices, plane_indices] = d
+
+    # Calculate the weighted spatial sum for each C-plane.
+    # plane_sums also handles zero-padding and stride.
+    e = plane_sums(u_s, synapses, stride=stride)
+
+    # Calculate the average response across all C-planes
+    # at each spatial position.
+    v = np.mean(e, axis=0)
+
+    # Normalize the excitatory response using lateral inhibition.
+    normalized_response = (
+        (1.0 + e) / (1.0 + v[None, :, :]) - 1.0
+    )
+
+    # Apply the rectification function phi(x) = max(x, 0).
+    phi = np.maximum(normalized_response, 0.0)
+
+    # Apply the saturation function psi(x) = x / (alpha + x).
+    out = phi / (alpha + phi)
+
+    return out
+

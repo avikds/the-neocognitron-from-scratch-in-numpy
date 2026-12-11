@@ -13,6 +13,7 @@ python scaffold.py
 - [x] **1.** plane_sums
 - [x] **2.** v_cell
 - [x] **3.** s_cells
+- [x] **4.** c_cells
 
 ---
 
