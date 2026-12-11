@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** run_network
 - [x] **6.** column_candidates
 - [x] **7.** representatives
+- [x] **8.** reinforce
 
 ---
 

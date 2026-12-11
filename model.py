@@ -551,3 +551,134 @@ def representatives(u_s, column):
         for k in sorted(best_by_plane)
     ]
 
+# Step 8 - reinforce
+def reinforce(module, u_prev, reps):
+    """Reinforce the modifiable synapses of representative S-planes.
+
+    For each representative (k, i, j), update the excitatory weights
+    using the corresponding input neighbourhood and fixed V-cell
+    weights. Update the inhibitory weight using the V-cell response
+    at the representative's position.
+
+    The original module weights and input array are not modified.
+
+    Parameters
+    ----------
+    module : dict
+        Network module containing:
+        - 'a': Excitatory weights, shape (K, K_prev, s, s).
+        - 'b': Inhibitory weights, shape (K,).
+        - 'c': Fixed V-cell weights, shape (s, s).
+        - 'q': Learning-rate parameter.
+    u_prev : ndarray, shape (K_prev, H, W)
+        Input received by the S-layer.
+    reps : list of tuple
+        Representative S-cells, specified as (k, i, j).
+
+    Returns
+    -------
+    tuple of ndarray
+        New excitatory and inhibitory weight arrays (a, b).
+    """
+    # Extract the module's synaptic weights and learning rate.
+    a = np.asarray(module["a"])
+    b = np.asarray(module["b"])
+    c = np.asarray(module["c"])
+    q = module["q"]
+
+    u_prev = np.asarray(u_prev)
+
+    # Validate the input dimensions.
+    if u_prev.ndim != 3:
+        raise ValueError("u_prev must have shape (K_prev, H, W).")
+
+    if a.ndim != 4:
+        raise ValueError("module['a'] must have four dimensions.")
+
+    if b.ndim != 1:
+        raise ValueError("module['b'] must be one-dimensional.")
+
+    if c.ndim != 2:
+        raise ValueError("module['c'] must be a two-dimensional kernel.")
+
+    # Validate the spatial kernel.
+    if (
+        c.shape[0] != c.shape[1]
+        or c.shape[0] == 0
+        or c.shape[0] % 2 == 0
+    ):
+        raise ValueError("module['c'] must be an odd-sized square kernel.")
+
+    K, K_prev, s, _ = a.shape
+    _, H, W = u_prev.shape
+
+    if a.shape != (K, K_prev, s, s):
+        raise ValueError("The excitatory weights have an invalid shape.")
+
+    if a.shape[1] != K_prev or c.shape != (s, s):
+        raise ValueError("The synaptic kernel dimensions must match.")
+
+    if b.shape != (K,):
+        raise ValueError("The inhibitory weights must have shape (K,).")
+
+    if isinstance(q, (bool, np.bool_)) or not np.isscalar(q):
+        raise ValueError("q must be a finite scalar.")
+
+    if not np.isfinite(q):
+        raise ValueError("q must be a finite scalar.")
+
+    # Create independent copies of the modifiable weights.
+    # Floating-point precision is retained even if the original
+    # arrays happen to contain integer values.
+    dtype_a = np.result_type(a.dtype, u_prev.dtype, c.dtype, np.float64)
+    dtype_b = np.result_type(b.dtype, np.float64)
+
+    a_new = np.array(a, dtype=dtype_a, copy=True)
+    b_new = np.array(b, dtype=dtype_b, copy=True)
+
+    # Compute the V-cell response once for all representatives.
+    v = v_cell(u_prev, c)
+
+    # Half-width of the synaptic kernel.
+    h = s // 2
+
+    # Zero-pad the preceding layer so that neighbourhoods
+    # extending beyond its boundaries contribute zero.
+    padded = np.pad(
+        u_prev,
+        ((0, 0), (h, h), (h, h)),
+        mode="constant"
+    )
+
+    # Reinforce only the S-planes that have representatives.
+    for k, i, j in reps:
+
+        # Validate the representative coordinates.
+        if not (
+            0 <= k < K
+            and 0 <= i < H
+            and 0 <= j < W
+        ):
+            raise ValueError(
+                f"Invalid representative coordinates: {(k, i, j)}"
+            )
+
+        # Extract the input neighbourhood centred at (i, j).
+        # Zero-padding automatically handles positions outside the plane.
+        patch = padded[
+            :,
+            i:i + s,
+            j:j + s
+        ]
+
+        # Update the excitatory synapses of the entire S-plane.
+        # Every cell in this plane shares these same synaptic weights.
+        a_new[k] += q * c[None, :, :] * patch
+
+        # Update the inhibitory synaptic weight using the
+        # V-cell response at the representative's position.
+        b_new[k] += (q / 2.0) * v[i, j]
+
+    # Return the updated weights without modifying the originals.
+    return a_new, b_new
+
