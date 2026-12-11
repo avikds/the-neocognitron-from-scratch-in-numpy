@@ -833,3 +833,84 @@ def recognise(net, images):
     # Return all predictions as a NumPy integer array.
     return np.asarray(answers, dtype=int)
 
+# Step 11 - invariance_report
+def invariance_report(net, patterns, copies):
+    """Evaluate pattern recognition and position invariance.
+
+    Each original pattern is placed at the centre of the input layer.
+    Its predicted C-cell is compared with the predictions obtained
+    from its shifted, distorted, or noisy copies.
+
+    Parameters
+    ----------
+    net : list of dict
+        Trained Neocognitron network.
+    patterns : list of ndarray
+        Original patterns, each having shape (7, 7).
+    copies : list of lists
+        copies[i] contains the (16, 16) transformed images
+        corresponding to patterns[i].
+
+    Returns
+    -------
+    dict
+        Dictionary containing:
+        - 'cells': List of predicted final C-cell indices.
+        - 'same': List of fractions of copies activating the
+          corresponding original pattern's C-cell.
+        - 'distinct': Boolean indicating whether all original
+          patterns activate different, non-silent C-cells.
+    """
+    # Ensure that every original pattern has a corresponding
+    # collection of transformed copies.
+    if len(patterns) != len(copies):
+        raise ValueError(
+            "patterns and copies must contain the same number of elements."
+        )
+
+    # Recognise each original pattern after placing it
+    # at the centre of the 16 x 16 input layer.
+    centred_images = [
+        place(p) for p in patterns
+    ]
+
+    # Obtain the winning final C-cell for each original pattern.
+    cells = [
+        int(answer)
+        for answer in recognise(net, centred_images)
+    ]
+
+    # Calculate the fraction of transformed copies that activate
+    # the same C-cell as their corresponding original pattern.
+    same = []
+
+    for cell, pattern_copies in zip(cells, copies):
+
+        # A silent original pattern has no recognised C-cell.
+        if cell == -1 or len(pattern_copies) == 0:
+            same.append(0.0)
+            continue
+
+        # Recognise all shifted, distorted, or noisy copies.
+        copy_answers = recognise(net, pattern_copies)
+
+        # Calculate the fraction of copies that activate
+        # the same C-cell as the original pattern.
+        fraction = np.mean(copy_answers == cell)
+
+        same.append(float(fraction))
+
+    # Check that no original pattern is silent and that
+    # every original pattern activates a different C-cell.
+    distinct = bool(
+        all(cell != -1 for cell in cells)
+        and len(set(cells)) == len(cells)
+    )
+
+    # Return the recognition and invariance results.
+    return {
+        "cells": cells,
+        "same": same,
+        "distinct": distinct
+    }
+

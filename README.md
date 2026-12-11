@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** reinforce
 - [x] **9.** self_organise
 - [x] **10.** recognise
+- [x] **11.** invariance_report
 
 ---
 
