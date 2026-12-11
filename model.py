@@ -682,3 +682,81 @@ def reinforce(module, u_prev, reps):
     # Return the updated weights without modifying the originals.
     return a_new, b_new
 
+# Step 9 - self_organise
+def self_organise(net, patterns, rounds, rng, max_shift=3):
+    """Train the Neocognitron using unsupervised self-organisation.
+
+    During each training round, patterns are presented in a random
+    order and shifted to random spatial positions. The network is
+    evaluated once for each presented pattern, after which every
+    module independently selects representative S-cells and
+    reinforces their corresponding synaptic weights.
+
+    All modules learn from the same forward-pass results, ensuring
+    that no module is affected by another module's weight updates
+    during the current pattern presentation.
+
+    Parameters
+    ----------
+    net : list of dict
+        Network modules created by new_network().
+    patterns : list of ndarray
+        Unlabelled input patterns, each having shape (7, 7).
+    rounds : int
+        Number of training rounds. Each round presents every pattern
+        exactly once.
+    rng : numpy.random.Generator
+        Random number generator used for pattern ordering and shifts.
+    max_shift : int, default=3
+        Maximum absolute spatial shift along either axis.
+
+    Returns
+    -------
+    list of dict
+        The trained network. The original network is modified in place.
+    """
+    # Repeat the unsupervised learning process for the requested rounds.
+    for _ in range(rounds):
+
+        # Randomly shuffle the order in which patterns are presented.
+        pattern_order = rng.permutation(len(patterns))
+
+        # Present every pattern exactly once during this round.
+        for p in pattern_order:
+
+            # Generate independent random vertical and horizontal shifts.
+            dy, dx = rng.integers(
+                -max_shift,
+                max_shift + 1,
+                size=2
+            )
+
+            # Place the selected pattern at its randomly shifted position.
+            x = place(patterns[p], dy, dx)
+
+            # Run the complete network once.
+            # All module outputs are calculated using the current
+            # network weights before any reinforcement takes place.
+            layers = run_network(x, net)
+
+            # Reinforce each module using the results of the same
+            # forward pass.
+            for module, layer in zip(net, layers):
+
+                # Select at most one representative S-cell per plane.
+                reps = representatives(
+                    layer["s"],
+                    module["column"]
+                )
+
+                # Update the excitatory and inhibitory synaptic weights.
+                # Only planes with representatives are reinforced.
+                module["a"], module["b"] = reinforce(
+                    module,
+                    layer["input"],
+                    reps
+                )
+
+    # Return the trained network.
+    return net
+

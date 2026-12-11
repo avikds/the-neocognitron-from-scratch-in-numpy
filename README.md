@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** column_candidates
 - [x] **7.** representatives
 - [x] **8.** reinforce
+- [x] **9.** self_organise
 
 ---
 
